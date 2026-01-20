@@ -1,22 +1,32 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import MapComponent from './components/MapContainer';
-import { MOCK_OUTLETS } from './utils/data';
+import Login from './components/Login';
+import { db } from './services/db';
 import { exportToCSV } from './utils/export';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css'; // Ensure CSS is imported
 
 function App() {
+  const [user, setUser] = useState(null);
+  const [data, setData] = useState([]);
   const [filters, setFilters] = useState({ sector: 'All', rep: 'All' });
   const [selectedOutlet, setSelectedOutlet] = useState(null);
   const [territoryStats, setTerritoryStats] = useState(null);
 
+  // Initialize DB and fetch data on mount
+  useEffect(() => {
+    db.init();
+    setData(db.getOutlets());
+  }, []);
+
   const filteredOutlets = useMemo(() => {
-    return MOCK_OUTLETS.filter(outlet => {
+    return data.filter(outlet => {
       const sectorMatch = filters.sector === 'All' || outlet.sector === filters.sector;
       const repMatch = filters.rep === 'All' || outlet.assignedRep === filters.rep;
       return sectorMatch && repMatch;
     });
-  }, [filters]);
+  }, [filters, data]);
 
   const stats = useMemo(() => {
     const activeStats = filteredOutlets.reduce((acc, curr) => ({
@@ -39,7 +49,6 @@ function App() {
       if (layer instanceof L.Circle) {
         inside = point.distanceTo(layer.getLatLng()) <= layer.getRadius();
       } else if (layer.getBounds().contains(point)) {
-        // Simple bounds check for rect/poly (can be refined with leaflet-pip if needed)
         inside = true;
       }
 
@@ -51,7 +60,14 @@ function App() {
     });
 
     setTerritoryStats({ potential, actual, isTerritory: true, count });
+
+    // Optional: Save territory to DB in future
+    // db.saveTerritory({ type: 'temp', bounds: layer.getBounds() });
   };
+
+  if (!user) {
+    return <Login onLogin={setUser} />;
+  }
 
   return (
     <div className="dashboard-layout">
@@ -62,6 +78,7 @@ function App() {
         stats={stats}
         onClearTerritory={() => setTerritoryStats(null)}
         onExportCSV={() => exportToCSV(filteredOutlets)}
+        outlets={filteredOutlets} // Pass for analytics
       />
       <MapComponent
         outlets={filteredOutlets}
